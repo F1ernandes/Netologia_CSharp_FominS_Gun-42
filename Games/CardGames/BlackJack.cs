@@ -5,7 +5,9 @@ using CasinoGames.Games.Users;
 using CasinoGames.Games.Utils;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.Design;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace CasinoGames.Games.CardGames
@@ -13,11 +15,10 @@ namespace CasinoGames.Games.CardGames
     internal class BlackJack: CasinoGameBase
     {
         const byte StandartCountCards = 36;
-        const byte StandartBet = 100;
         const byte DecksInShoe = 6;
         User? player;
         private Queue<Card> Deck { get; set;  }
-        public string GameStatus { get; set; }
+       
         public DeckType DeckType { get; }
         public int CardsInDeck { get; }
         public int CardsInShoe { get; }
@@ -29,6 +30,7 @@ namespace CasinoGames.Games.CardGames
             CardsInShoe = countCards * DecksInShoe;
             DeckType = Enum.IsDefined(typeof(DeckType), countCards) ? (DeckType) countCards: (DeckType) StandartCountCards;
             Deck = new Queue<Card>(CardsInShoe);
+            Bet = StandartBet;
             FactoryMethod();
         }
         private void Shuffle()
@@ -72,16 +74,18 @@ namespace CasinoGames.Games.CardGames
             this.OnLose += (sender, e)  =>  {   this.player.StatsLose += 1; PlaySound.Lose(); };
             this.OnDraw += (sender, e)  =>  {   this.player.StatsDraw += 1; PlaySound.Draw(); };
             this.OnWin  += (sender, e)  =>  {   this.player.StatsWin  += 1; PlaySound.Win(); };
+            this.OnPlayerBanrupt += (sender, e) => { PlaySound.Banrupt(); ShowPlayerBanruptMessage(); };
+            this.OnBanrupt += (sender, e) => { PlaySound.Banrupt(); ShowBanruptMessage(e.AmountWin); };
         }
         public string WhoWon(List<Card> userCards, List<Card> casinoCards)
         {
-            int addBet = StandartBet;
+            int addBet = Bet;
             bool isPlayerBJ = false;
             bool isCasinoBJ = false;
 
             
             if (CardsUtils.CountScores(casinoCards) == 21 && casinoCards.Count == 2) { isCasinoBJ = true; }
-            if (CardsUtils.CountScores(userCards) == 21 && userCards.Count == 2) { isPlayerBJ = true; addBet = (int)(StandartBet * 1.5); }
+            if (CardsUtils.CountScores(userCards) == 21 && userCards.Count == 2) { isPlayerBJ = true; addBet = (int)(Bet * 1.5); }
 
             //////////////////////////////////
             ///////////////Draw///////////////
@@ -89,7 +93,7 @@ namespace CasinoGames.Games.CardGames
             if (isPlayerBJ && isCasinoBJ || CardsUtils.CountScores(casinoCards) == CardsUtils.CountScores(userCards))
             {
                 OnDrawInvoke();
-                player.AccountBank += StandartBet;
+                player.AccountBank += Bet;
                 GameStatus = "Draw";
                 return "draw";
             }
@@ -100,8 +104,8 @@ namespace CasinoGames.Games.CardGames
             if (CardsUtils.CountScores(casinoCards) > 21)
             {
                 OnWinInvoke();
-                player.AccountBank += (StandartBet + addBet);
-                GameStatus = "Player Won";
+                player.AccountBank += (Bet + addBet);
+                GameStatus = CheckBanrupt(Bet + addBet);
                 return "player";
             }
 
@@ -114,12 +118,31 @@ namespace CasinoGames.Games.CardGames
             {
                 OnLoseInvoke("Less");
                 GameStatus = "Casino Won";
+                if (player.AccountBank <= 0)
+                {
+                    OnPlayerBanruptInvoke();
+                    GameStatus = "No money? Kicked!";
+                }
+                else if (player.AccountBank < Bet)
+                {
+                    GameStatus = "Lower the bet!";
+                }
+
                 return "casino";
             }
             if (CardsUtils.CountScores(casinoCards) == CardsUtils.CountScores(userCards) && isCasinoBJ)
             {
                 OnLoseInvoke("Casino has Black Jack!");
                 GameStatus = "Casino Won";
+                if (player.AccountBank <= 0)
+                {
+                    OnPlayerBanruptInvoke();
+                    GameStatus = "No money? Kicked!";
+                }
+                else if (player.AccountBank < Bet)
+                {
+                    GameStatus = "Lower the bet!";
+                }
                 return "casino";
             }
 
@@ -131,15 +154,13 @@ namespace CasinoGames.Games.CardGames
             //CardsUtils.CountScores(casinoCards) == CardsUtils.CountScores(userCards) && isPlayerBJ)
 
             OnWinInvoke();
-            player.AccountBank += (StandartBet + addBet);
-            GameStatus = "Player Won";
+            player.AccountBank += (Bet + addBet);
+            GameStatus = CheckBanrupt(Bet + addBet);
             return "player";
 
         }
         public override void PlayGame()
         {
-
-            
             List<Card> playerCards = []; 
             List <Card> casinoCards = []; 
 
@@ -151,16 +172,18 @@ namespace CasinoGames.Games.CardGames
 
             while (!exit)
             {
-                PrintHead();
+
                 if (needShuffle)
                 {
                     FactoryMethod();
                     Shuffle();
                     needShuffle = false;
                 }
+
+                
                 if (isStart)
                 {
-                    player.AccountBank -= StandartBet;
+                    player.AccountBank -= Bet;
                     playerCards.Clear();
                     casinoCards.Clear();
 
@@ -172,6 +195,8 @@ namespace CasinoGames.Games.CardGames
                     if(Deck.Count <= CardsInShoe * 0.25) needShuffle = true; //Если в башмаке осталось менее 25% карт, надо его заменить
                     isStart = false;
                 }
+
+                PrintHead();
                 //////////////////////////////////
                 ////////////Casino Hand///////////
                 //////////////////////////////////
@@ -208,10 +233,25 @@ namespace CasinoGames.Games.CardGames
                 //////////////////////////////////
                 ////////////Let's Count///////////
                 //////////////////////////////////
-                if (CardsUtils.CountScores(playerCards) > 21)
+                ///
+
+                if(afterGame)
+                {
+                    GameControls("after-game");
+                }
+                else if (CardsUtils.CountScores(playerCards) > 21)
                 {
                     OnLoseInvoke("Overdoing!");
                     GameStatus = "Overdoing! Casino Won!";
+                    if (player.AccountBank < Bet)
+                    {
+                        GameStatus = "Lower the bet!";
+                    }
+
+                    if (player.AccountBank <= 0)
+                    {
+                        GameStatus = "No money? Kicked!";
+                    }
                     GameControls("after-game");
                     afterGame = true;
                 }
@@ -228,7 +268,7 @@ namespace CasinoGames.Games.CardGames
                 }
 
                 //////////////////////////////////
-                ////////////Let's Count///////////
+                ////////Player Interaction////////
                 //////////////////////////////////
                 ConsoleKeyInfo key = Console.ReadKey(true);
                 switch (key.Key)
@@ -242,12 +282,25 @@ namespace CasinoGames.Games.CardGames
                         casinoPlayMode = true;
                         break;
                     case ConsoleKey.B:
-                        if (!afterGame) { Console.Beep(); break; }
+                        if (!afterGame && GameStatus != "Casino Banrupt") { Console.Beep(); break; }
+                        if (GameStatus == "Lower the bet!" || GameStatus ==  "No money? Kicked!") { Console.Beep(); break; }
                         isStart = true;
                         afterGame = false;
                         break;
+                    case ConsoleKey.OemPlus:
+                    case ConsoleKey.Add:
+                        if (!afterGame) { Console.Beep(); break; }
+                        if (Bet + BetStep > player.AccountBank) { Console.Beep(); break; }
+                        Bet += BetStep;
+                        break;
+                    case ConsoleKey.OemMinus:
+                    case ConsoleKey.Subtract:
+                        if (!afterGame) { Console.Beep(); break; }
+                        if (Bet >= BetStep*2) Bet -= BetStep;
+                        else Console.Beep();
+                        break;
                     case ConsoleKey.Escape: exit = true; break;
-                    default: Console.Beep(); ScrRePrint(); break;
+                    default: Console.Beep(); break;
                 }
 
 
@@ -258,11 +311,17 @@ namespace CasinoGames.Games.CardGames
             switch (mode)
             {
                 case "game-mode": 
-                    TextDecor.LightControls("\nPress <H>it to get one more card or <S>tand. <ESC> to exit."); 
+                    TextDecor.LightControls("\nPress <[H]>it to get one more card or <[S]>tand. <[ESC]> to exit."); 
                     break;
                 case "after-game":
                     TextDecor.LostMessage($"\n{GameStatus}");
-                    TextDecor.LightControls("\nPress <B>et to play again. <ESC> to exit.");
+                    if (GameStatus == "Casino Banrupt") TextDecor.LightControls("\nPress <[ESC]> to exit.");
+                    else if (GameStatus == "No money? Kicked!") TextDecor.LightControls("\nPress <[ESC]> to exit.");
+                    else 
+                    { 
+                        TextDecor.LightControls("\nPress <[B]>et to play again. <[ESC]> to exit.");
+                        TextDecor.LightControls("\nPress <[+]> to up Bet. <[-]> to down.");
+                    }
                     break;
             }
         }
@@ -280,7 +339,7 @@ namespace CasinoGames.Games.CardGames
         public override void PrintHead()
         {
             Console.Clear();
-            TextDecor.LightValues($"Game: BlackJack with bet <{StandartBet}>       Player: <{player.Name}> with <{player.AccountBank}>$\n");
+            TextDecor.LightValues($"Game: BlackJack with bet <{Bet}>       Player: <{player.Name}> with <{player.AccountBank}>$\n");
             TextDecor.LightValues($"Statistic Win <{player.StatsWin}> | Draw <{player.StatsDraw}> | Lose <{player.StatsLose}>\n");
             TextDecor.Seporate();
             

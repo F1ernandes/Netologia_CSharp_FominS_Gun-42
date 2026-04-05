@@ -9,6 +9,7 @@ namespace CasinoGame
         static void Main(string[] args)
         {
             Console.SetWindowSize(120, 40);
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
             Casino DoTheGame = new();
             DoTheGame.Login();
         }

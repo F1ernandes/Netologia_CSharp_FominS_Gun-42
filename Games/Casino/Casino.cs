@@ -7,6 +7,7 @@ using System.Text;
 using CasinoGames.Games.Users;
 using System.ComponentModel.Design;
 using System.Runtime.InteropServices;
+using CasinoGames.Games.Dice;
 
 namespace CasinoGames.Games.Casino
 {
@@ -14,6 +15,7 @@ namespace CasinoGames.Games.Casino
     {
         private User CasinoGuest { get; set; }
         private readonly FileSystemSaveLoadService FileSystem = new();
+        
         public void Authorithation()
         {
             TextDecor.Caption("Welcome to the West Coast Casino");
@@ -117,7 +119,9 @@ namespace CasinoGames.Games.Casino
                     break;
                 case "DiceGame":
                     Console.Clear();
-                    TextDecor.Caption("DiceGame");
+                    DiceGame DG = new(2,1,6);
+                    DG.placeThePlayerAtTheTable(CasinoGuest);
+                    DG.PlayGame();
                     break;
                 default:
                     Console.Clear();

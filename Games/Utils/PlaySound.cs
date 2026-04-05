@@ -24,5 +24,18 @@ namespace CasinoGames.Games.Utils
             Console.Beep(600, 150);
             Console.Beep(800, 400);
         }
+        public static void Banrupt()
+        {
+            Console.Beep(400, 300);
+            Thread.Sleep(100);
+            Console.Beep(350, 300);
+            Thread.Sleep(100);
+            Console.Beep(300, 400);
+            Thread.Sleep(150);
+            Console.Beep(250, 500);
+            Thread.Sleep(200);
+            Console.Beep(200, 600);
+        }
+        
     }
 }
